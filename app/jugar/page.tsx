@@ -2,7 +2,8 @@
 
 /**
  * Game screen. While playing it shows ONLY: timer, Japanese prompt, romaji
- * input and the immediate result. No header, score, progress or buttons.
+ * input, the immediate result and a discreet manual finish button. No header,
+ * score or progress.
  *
  * URL (reload-safe):
  *   /jugar?modo=repaso | libre
@@ -30,12 +31,19 @@ import { toFsrsSnapshot, reviewFsrs } from '@/lib/fsrs'
 import { dataErrorMessage, isKanaFilter, isKanaScript } from '@/lib/format'
 import {
   LAST_SUMMARY_KEY,
+  addSessionAnswer,
+  buildFinishOutcome,
   buildFreePool,
   buildKanaPool,
   buildNewPool,
   buildReviewPool,
-  pickNextItem,
+  canAcceptAnswer,
+  claimFinish,
+  createGamePicker,
+  createSessionStats,
   type GameItem,
+  type GamePicker,
+  type SessionStats,
 } from '@/lib/game'
 import { isRomajiAnswerCorrect } from '@/lib/romaji'
 import { INITIAL_SECONDS, applyAnswerToDeadline, remainingSecondsAt } from '@/lib/timer'
@@ -44,7 +52,6 @@ import type {
   GameMode,
   GameSessionRow,
   SessionItemType,
-  SessionSummary,
 } from '@/lib/types'
 
 /** How long the immediate result stays on screen before the next question. */
@@ -189,16 +196,18 @@ function GameRunner({ plan }: { plan: GamePlan }) {
 
   const sessionRef = useRef<GameSessionRow | null>(null)
   const deadlineRef = useRef(0)
-  const lastKeyRef = useRef<string | null>(null)
+  const pickerRef = useRef<GamePicker<GameItem> | null>(null)
   const busyRef = useRef(false)
   const shownAtRef = useRef(0)
-  const statsRef = useRef({ total: 0, correct: 0, wrong: 0, keys: new Set<string>() })
+  const statsRef = useRef<SessionStats>(createSessionStats())
   const attemptedRef = useRef(new Set<string>())
   const fsrsRef = useRef(new Map<string, FsrsSnapshot | null>())
   const inputRef = useRef<HTMLInputElement>(null)
   const mountedRef = useRef(true)
   const startingRef = useRef(false)
   const endedRef = useRef(false)
+  const finishRequestedRef = useRef(false)
+  const finishAtRef = useRef<number | null>(null)
 
   // Create the session once, then show the first prompt.
   useEffect(() => {
@@ -220,8 +229,9 @@ function GameRunner({ plan }: { plan: GamePlan }) {
           sessionRef.current = session
           deadlineRef.current = Date.now() + INITIAL_SECONDS * 1000
           setSecondsLeft(INITIAL_SECONDS)
-          const first = pickNextItem(pool, null)
-          lastKeyRef.current = first?.key ?? null
+          const picker = createGamePicker(pool)
+          pickerRef.current = picker
+          const first = picker.next()
           setCurrent(first)
           shownAtRef.current = performance.now()
           setPhase('playing')
@@ -238,49 +248,35 @@ function GameRunner({ plan }: { plan: GamePlan }) {
   }, [mode, itemType, pool])
 
   const finish = useCallback(async () => {
-    if (endedRef.current) return
+    if (!claimFinish(endedRef)) return
+    finishRequestedRef.current = false
     const session = sessionRef.current
-    if (!session) return
-    endedRef.current = true
+    if (!session) {
+      endedRef.current = false
+      finishAtRef.current = null
+      return
+    }
     busyRef.current = true
     setBusy(true)
     setFeedback(null)
     setPhase('finishing')
 
-    const endedAt = new Date()
-    const endedMs = endedAt.getTime()
-    const stats = statsRef.current
-    const elapsedSeconds = Math.max(
-      0,
-      Math.round((endedMs - Date.parse(session.started_at)) / 1000),
-    )
-    const remainingSeconds = remainingSecondsAt(deadlineRef.current, endedMs)
+    const endedAtMs = finishAtRef.current ?? Date.now()
+    finishAtRef.current = null
+    const { finish: payload, summary } = buildFinishOutcome({
+      sessionId: session.id,
+      mode,
+      itemType,
+      plannedSeconds: session.planned_seconds,
+      startedAt: session.started_at,
+      deadlineMs: deadlineRef.current,
+      endedAtMs,
+      stats: statsRef.current,
+    })
+    setSecondsLeft(payload.remaining_seconds)
 
     try {
-      await finishSession(session.id, {
-        status: 'completada',
-        elapsed_seconds: elapsedSeconds,
-        remaining_seconds: remainingSeconds,
-        total_answers: stats.total,
-        correct_answers: stats.correct,
-        wrong_answers: stats.wrong,
-        unique_items: stats.keys.size,
-        ended_at: endedAt.toISOString(),
-      })
-      const summary: SessionSummary = {
-        sessionId: session.id,
-        mode,
-        itemType,
-        plannedSeconds: session.planned_seconds,
-        elapsedSeconds,
-        remainingSeconds,
-        totalAnswers: stats.total,
-        correctAnswers: stats.correct,
-        wrongAnswers: stats.wrong,
-        uniqueItems: stats.keys.size,
-        startedAt: session.started_at,
-        endedAt: endedAt.toISOString(),
-      }
+      await finishSession(session.id, payload)
       try {
         window.sessionStorage.setItem(LAST_SUMMARY_KEY, JSON.stringify(summary))
       } catch {
@@ -295,14 +291,30 @@ function GameRunner({ plan }: { plan: GamePlan }) {
     }
   }, [mode, itemType, router])
 
+  const requestFinish = useCallback(() => {
+    if (phase !== 'playing' || endedRef.current) return
+    if (busyRef.current) {
+      // Stop the timer now; the in-flight answer finishes saving and then ends the game.
+      if (finishRequestedRef.current) return
+      const requestedAt = Date.now()
+      finishRequestedRef.current = true
+      finishAtRef.current = requestedAt
+      setSecondsLeft(remainingSecondsAt(deadlineRef.current, requestedAt))
+      setPhase('finishing')
+      return
+    }
+    void finish()
+  }, [phase, finish])
+
   // Absolute-deadline ticker; never drifts even if timers are throttled.
   useEffect(() => {
     if (phase !== 'playing') return
     const tick = () => {
+      if (endedRef.current || finishRequestedRef.current) return
       const now = Date.now()
       const left = remainingSecondsAt(deadlineRef.current, now)
       setSecondsLeft(left)
-      if (left <= 0 && !busyRef.current && !endedRef.current) void finish()
+      if (left <= 0 && !busyRef.current) void finish()
     }
     tick()
     const id = window.setInterval(tick, TICK_MS)
@@ -316,7 +328,7 @@ function GameRunner({ plan }: { plan: GamePlan }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (phase !== 'playing' || busyRef.current || endedRef.current) return
+    if (!canAcceptAnswer(phase, busyRef.current, endedRef.current)) return
     const item = current
     const session = sessionRef.current
     if (!item || !session) return
@@ -332,10 +344,8 @@ function GameRunner({ plan }: { plan: GamePlan }) {
     const responseMs = Math.max(0, Math.round(answeredAt - shownAtRef.current))
 
     const stats = statsRef.current
-    stats.total += 1
-    if (correct) stats.correct += 1
-    else stats.wrong += 1
-    stats.keys.add(item.key)
+    addSessionAnswer(stats, item.key, correct)
+    pickerRef.current?.answer(correct)
 
     // FSRS advances at most once per element in this session, from the first answer.
     const attemptKey = `${item.item_type}:${item.item_id}`
@@ -372,15 +382,29 @@ function GameRunner({ plan }: { plan: GamePlan }) {
     } catch (caught) {
       if (!mountedRef.current) return
       endedRef.current = true
+      finishRequestedRef.current = false
+      finishAtRef.current = null
       setError(dataErrorMessage(caught, 'No se pudo guardar el intento. Revisa tu conexión.'))
       setPhase('error')
+      return
+    }
+
+    if (!mountedRef.current) return
+    if (finishRequestedRef.current) {
+      setFeedback(null)
+      await finish()
       return
     }
 
     await new Promise<void>((resolve) => {
       window.setTimeout(resolve, FEEDBACK_MS)
     })
-    if (!mountedRef.current) return
+    if (!mountedRef.current || endedRef.current) return
+    if (finishRequestedRef.current) {
+      setFeedback(null)
+      await finish()
+      return
+    }
 
     if (Date.now() >= deadlineRef.current) {
       setFeedback(null)
@@ -388,8 +412,7 @@ function GameRunner({ plan }: { plan: GamePlan }) {
       return
     }
 
-    const next = pickNextItem(pool, lastKeyRef.current)
-    lastKeyRef.current = next?.key ?? null
+    const next = pickerRef.current?.next() ?? null
     setFeedback(null)
     setCurrent(next)
     shownAtRef.current = performance.now()
@@ -460,6 +483,14 @@ function GameRunner({ plan }: { plan: GamePlan }) {
             : `Incorrecto · ${feedback.expected}`
           : '\u00a0'}
       </div>
+      <button
+        type="button"
+        className="game-finish"
+        onClick={requestFinish}
+        disabled={phase !== 'playing'}
+      >
+        Terminar juego
+      </button>
     </main>
   )
 }

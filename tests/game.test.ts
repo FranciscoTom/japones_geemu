@@ -13,7 +13,6 @@ import {
   buildReviewPool,
   kanjiItem,
   kanaItem,
-  pickNextItem,
   vocabItem,
 } from '../lib/game'
 import {
@@ -21,7 +20,6 @@ import {
   STUDY_COUNTS,
   pickNewKanji,
 } from '../lib/study'
-import type { GameItem } from '../lib/game'
 import type { ProgressRow } from '../lib/types'
 
 const NOW = Date.parse('2026-12-24T12:00:00.000Z')
@@ -168,63 +166,6 @@ describe('kana pool (independent module)', () => {
     const hiraKeys = new Set(hira.map((item) => item.key))
     expect(kata.every((item) => !hiraKeys.has(item.key))).toBe(true)
     expect(kanaItem(kanaForScript('katakana', 'seion')[0]).key).toBe('kana:katakana:ア')
-  })
-})
-
-describe('pickNextItem', () => {
-  const pool = [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }]
-
-  it('never shows the same item twice in a row and still cycles through the pool', () => {
-    let lastKey: string | null = null
-    const seen = new Set<string>()
-    for (let i = 0; i < 400; i++) {
-      const next: { key: string } | null = pickNextItem(pool, lastKey)
-      expect(next).not.toBeNull()
-      if (lastKey !== null) expect(next?.key).not.toBe(lastKey)
-      lastKey = next?.key ?? null
-      seen.add(next?.key ?? '')
-    }
-    expect([...seen].sort()).toEqual(['a', 'b', 'c', 'd'])
-  })
-
-  it('with two items alternates deterministically', () => {
-    const two = [{ key: 'a' }, { key: 'b' }]
-    const alwaysFirst = () => 0
-    let lastKey: string | null = null
-    const sequence: string[] = []
-    for (let i = 0; i < 6; i++) {
-      const next: { key: string } | null = pickNextItem(two, lastKey, alwaysFirst)
-      sequence.push(next?.key ?? '')
-      lastKey = next?.key ?? null
-    }
-    expect(sequence).toEqual(['a', 'b', 'a', 'b', 'a', 'b'])
-  })
-
-  it('clamps an rng returning 1 and allows any item as the first pick', () => {
-    expect(pickNextItem(pool, null, () => 0)?.key).toBe('a')
-    expect(pickNextItem(pool, null, () => 0.999999)?.key).toBe('d')
-    expect(pickNextItem(pool, 'b', () => 0.999999)?.key).toBe('d')
-    expect(pickNextItem(pool, null, () => 1)?.key).toBe('d')
-    expect(pickNextItem(pool, 'd', () => 1)?.key).toBe('c')
-    expect(pickNextItem(pool, null, () => -1)?.key).toBe('a')
-  })
-
-  it('returns the only item of a single-item pool and null for an empty pool', () => {
-    expect(pickNextItem([{ key: 'solo' }], null)?.key).toBe('solo')
-    expect(pickNextItem([{ key: 'solo' }], 'solo')?.key).toBe('solo')
-    expect(pickNextItem([], null)).toBeNull()
-    expect(pickNextItem([], 'a', () => 0)).toBeNull()
-  })
-
-  it('is generic over GameItem pools', () => {
-    const items: GameItem[] = buildNewPool(['水', '日', '月', '火'])
-    let lastKey: string | null = null
-    for (let i = 0; i < 100; i++) {
-      const next: GameItem | null = pickNextItem(items, lastKey)
-      if (lastKey !== null) expect(next?.key).not.toBe(lastKey)
-      lastKey = next?.key ?? null
-    }
-    expect(lastKey).not.toBeNull()
   })
 })
 

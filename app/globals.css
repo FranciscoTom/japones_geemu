@@ -539,6 +539,28 @@ code {
   color: var(--bad);
 }
 
+.game-finish {
+  margin-top: 0.25rem;
+  padding: 0.3rem 0.55rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.game-finish:hover {
+  color: var(--ink);
+}
+
+.game-finish:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ---- Kana module ------------------------------------------------------- */
 
 .segmented {

@@ -212,7 +212,7 @@ El botón «Continuar con Google» ya existe en `/entrar`. Mientras el proveedor
 1. **Google Cloud Console**: crea un proyecto, configura la pantalla de consentimiento OAuth (tipo External; en modo Testing añade tus cuentas de prueba) y crea un **ID de cliente OAuth 2.0 de aplicación web**. Anota el Client ID y el Client Secret.
 2. **URIs de redirección autorizadas**: añade `<URL del backend>/auth/callback/google` por cada backend donde quieras entrar. No es la URL del frontend.
    - Local: `http://localhost:3001/auth/callback/google` (el backend local usa el puerto 3001).
-   - AWS: la URL del backend de cada entorno; `aws amplifygen3 backend info --env preview` y `aws amplifygen3 backend info --env production` la muestran.
+   - AWS: la URL del backend de cada entorno; `aws amplifygen3 backend info --app japones-geemu --env preview --region us-east-2` y `aws amplifygen3 backend info --app japones-geemu --env production --region us-east-2` la muestran.
 3. **`amplify.jsonc`**: añade `socialProviders` dentro de `backend.auth` con tu Client ID real y la **referencia** `${env:GOOGLE_CLIENT_SECRET}` (el secreto nunca se escribe en `amplify.jsonc`). El archivo debe seguir siendo JSON estricto, sin comentarios ni comas finales. El bloque `backend.auth` debe quedar así:
 
 ```json
@@ -238,62 +238,126 @@ El botón «Continuar con Google» ya existe en `/entrar`. Mientras el proveedor
 5. **AWS (preview y production)**: guarda el secreto como variable `BACKEND` con `--secret` en cada entorno y vuelve a desplegar. Una variable ausente, vacía o guardada sin `--secret` hace fallar el despliegue con `CONFIG_RETRIEVAL_FAILED`.
 
 ```bash
-printf %s "$GOOGLE_CLIENT_SECRET" | aws amplifygen3 var set GOOGLE_CLIENT_SECRET --secret --scope BACKEND --env preview
-aws amplifygen3 deploy --env preview
-printf %s "$GOOGLE_CLIENT_SECRET" | aws amplifygen3 var set GOOGLE_CLIENT_SECRET --secret --scope BACKEND --env production
-aws amplifygen3 deploy --env production
+printf %s "$GOOGLE_CLIENT_SECRET" | aws amplifygen3 var set GOOGLE_CLIENT_SECRET --secret --scope BACKEND --app japones-geemu --env preview --region us-east-2
+aws amplifygen3 deploy --app japones-geemu --env preview --region us-east-2
+printf %s "$GOOGLE_CLIENT_SECRET" | aws amplifygen3 var set GOOGLE_CLIENT_SECRET --secret --scope BACKEND --app japones-geemu --env production --region us-east-2
+aws amplifygen3 deploy --app japones-geemu --env production --region us-east-2
 ```
 
 El flujo de la app es `signIn.social({ provider: 'google', callbackURL: '<origen actual>/' })`: el backend devuelve `data.url`, el navegador va a Google y, tras el callback, regresa a la raíz, donde el cliente completa la sesión. En entornos desplegados el backend usa modo token y el origen del sitio Amplify ya es de confianza; si usas un dominio propio, añade ese origen a `trustedOrigins` (consulta la documentación de autenticación de Amplify Gen 3).
 
 ## Desplegar en AWS Amplify Gen 3 y GitHub
 
-Estas instrucciones crean recursos reales en tu cuenta de AWS y pueden generar cargos si superas el plan gratuito. **No se ha ejecutado ningún despliegue ni creado recursos AWS desde este proyecto.** Requisitos: cuenta AWS con credenciales (`aws login` o `aws sso login`; comprueba con `aws sts get-caller-identity`), AWS CLI v2 con `aws amplifygen3`, Node 24 y un repositorio en GitHub.
+### Configuración real de este repositorio
 
-### 1. Repositorio y ramas
+- **GitHub**: `https://github.com/FranciscoTom/japones_geemu` (rama `main` de producción; `develop` de desarrollo).
+- **App Amplify Gen 3**: `japones-geemu` en la región **`us-east-2`**, ya creada con backend (PostgreSQL, autenticación gestionada y Data API) y conectada a GitHub.
+- **Entornos**:
+  - `production` → sigue la rama `main`. URL estable: `https://japones-geemu.amplify.app`.
+  - `preview` → por defecto despliega **cada rama distinta de `main`** (incluida `develop`). La URL estable de preview se lee con `env get` (suele ser `https://preview-<id>--japones-geemu.amplify.app`) y solo existe una vez que se hace el primer push de `develop`.
+- **Aviso importante sobre el nombre**: `amplify.jsonc` conserva el `name` original `japones-juego`, pero la app desplegada es `japones-geemu`. Por eso, en CloudShell (donde no hay `amplify.jsonc` local) añade siempre `--app japones-geemu --region us-east-2` a los comandos `aws amplifygen3`. El flujo normal por GitHub no ejecuta comandos de deploy a mano: el push a la rama ya dispara el despliegue.
+- **Requisitos**: cuenta AWS con credenciales (`aws login` o `aws sso login`; comprueba con `aws sts get-caller-identity`) y AWS CLI v2 con `aws amplifygen3`. Para comprobar despliegues desde la consola no hace falta CLI. Node 24 solo es necesario para trabajar localmente.
 
-El proyecto usa `main` como rama de producción y `develop` como rama de desarrollo. El repositorio Git local ya está inicializado con ambas ramas; para publicarlo:
+No ejecutes `aws amplifygen3 deploy` (sin `--app`) ni `aws amplifygen3 app edit` como parte del flujo normal: la app ya está creada y conectada; esos comandos, sin `--app japones-geemu`, apuntarían a otra app.
 
-```bash
-git remote add origin https://github.com/<owner>/<repo>.git
-git push -u origin main
-git push -u origin develop
-```
+### Despliegue en desarrollo (`develop` → `preview`)
 
-Crea el repositorio vacío en GitHub antes de hacer `push`. Nunca subas `.secrets/`, `amplify.local.json`, `.env*` ni `data/raw/` (ya están ignorados).
+Nada se despliega a producción sin pasar antes por desarrollo. Trabaja siempre en `develop` y prueba en la URL de preview.
 
-### 2. Primer despliegue (preview)
+1. **Verifica que estás en `develop`** (y sincronizado):
 
-Desde la raíz del checkout local, con credenciales AWS:
+   ```bash
+   git fetch origin
+   git branch --show-current        # debe imprimir "develop"
+   git switch develop               # si no estás en develop
+   git status -sb
+   ```
 
-```bash
-aws amplifygen3 deploy
-```
+   Si `develop` no existiera localmente, créala la primera vez desde `main`:
 
-El primer `deploy` crea la app `japones-juego` y su backend (PostgreSQL, autenticación y Data API) en AWS, ejecuta las migraciones antes del build y despliega el entorno **preview**. El build en la nube sigue el bloque `deploy` de `amplify.jsonc`: `npm ci`, `npx @aws-amplifygen3/adapter-nextjs` y salida en `.amplify`. No se sube `node_modules`. La salida imprime la URL `https://preview-…amplify.app/`.
+   ```bash
+   git switch -c develop origin/main
+   ```
 
-Si ya has activado Google, guarda antes `GOOGLE_CLIENT_SECRET` en `preview` (ver [Google OAuth](#google-oauth)); si no, el despliegue falla con `CONFIG_RETRIEVAL_FAILED`.
+2. **Guarda los cambios y haz el commit** (solo los archivos implicados):
 
-### 3. Conectar GitHub y autodespliegue
+   ```bash
+   git status
+   git diff
+   git add app/jugar/page.tsx lib/game.ts app/globals.css tests/game.test.ts tests/game-picker.test.ts tests/finish.test.ts README.md
+   git commit -m "Selección por rondas sin repetición y fin manual de partida"
+   ```
 
-```bash
-aws amplifygen3 app edit --git https://github.com/<owner>/<repo>.git --git-branch main
-```
+   Antes del commit conviene validar: `npm run typecheck`, `npm test` y `npm run build`.
 
-Si Amplify no puede acceder al repositorio, el comando indica cómo instalar/autorizar la GitHub App de Amplify para ese repositorio. Al conectarlo:
+3. **Sube a GitHub**:
 
-- El entorno **production** sigue la rama `main`: cada push a `main` despliega producción.
-- El entorno **preview** sigue por defecto **todas las ramas excepto `main`**: cada push a `develop` (y a ramas de características) despliega una vista previa. Las pull requests también generan vistas previas; para evitar despliegues dobles en preview puedes desactivar el despliegue por push (`aws amplifygen3 env edit --deploy-on-push disable --env preview`) o limitar preview solo a `develop` (`aws amplifygen3 env edit --env preview --git-branch develop`).
-- El entorno **production** ya existe desde el primer `deploy`; publica en él los cambios de `main` con push/PR o con `aws amplifygen3 deploy --env production`. Guarda primero `GOOGLE_CLIENT_SECRET` en `production` si usas Google, o ese despliegue fallará.
+   ```bash
+   git push -u origin develop   # la primera vez (crea la rama remota)
+   # git push origin develop    # las siguientes veces
+   ```
 
-Flujo recomendado: desarrollar en `develop` → push → comprobar la URL de preview → PR/merge a `main` → despliegue automático de producción (o `aws amplifygen3 deploy --env production`).
+4. **Verifica que Amplify detectó el cambio y desplegó preview**. El push a `develop` dispara automáticamente el despliegue de preview. Compruébalo en la consola **Amplify Gen 3 → app `japones-geemu` → entorno `preview` → Deployments** (estado `Building` → `Succeeded`, con el commit que acabas de subir), o desde CloudShell:
 
-### 4. Comprobaciones posteriores
+   ```bash
+   aws amplifygen3 deployment list --app japones-geemu --env preview --region us-east-2
+   aws amplifygen3 deployment get --app japones-geemu --env preview --region us-east-2 --watch
+   ```
 
-- `aws amplifygen3 backend info --env preview` / `--env production` para ver la URL del backend y registrar las redirecciones de Google.
-- `aws amplifygen3 env get --env production` para inspeccionar variables aplicadas.
-- Configura una rama protegida en GitHub para `main` y usa PRs desde `develop`.
-- Añade un dominio propio solo si lo necesitas; luego agrega su origen a `trustedOrigins` y su URL de callback a Google.
+   Si el primer push todavía no ha creado la URL de preview, el `deployment get` muestra el despliegue más reciente y espera con `--watch` hasta que termine.
+
+5. **Identifica la URL de desarrollo y prueba**:
+
+   ```bash
+   aws amplifygen3 env get --app japones-geemu --env preview --region us-east-2
+   ```
+
+   Abre la URL que aparece (el campo de URL del entorno, normalmente `https://preview-<id>--japones-geemu.amplify.app`). Si ves una pantalla antigua, prueba en modo incógnito o borra los datos del sitio antes de recargar con `Ctrl+Shift+R`.
+
+### Despliegue en producción (`develop` → `main` → `production`)
+
+Solo después de haber probado los cambios en la URL de preview.
+
+1. **Integra los cambios probados de `develop` en `main`** (avance rápido; si falla, detente y no fuerces):
+
+   ```bash
+   git fetch origin
+   git switch main
+   git pull --ff-only origin main      # pon main al día
+   git merge --ff-only origin/develop  # mueve main al commit ya probado
+   ```
+
+   Si `--ff-only` falla porque `main` tiene commits que no están en `develop`, **no hagas `--no-ff` ni fuerces**: integra primero esos cambios en `develop`, vuelve a probar en preview y reintenta.
+
+2. **Sube a GitHub** (esto dispara el despliegue de producción):
+
+   ```bash
+   git push origin main
+   ```
+
+3. **Verifica que producción desplegó correctamente**. Consola **Amplify Gen 3 → `japones-geemu` → entorno `production` → Deployments**, o CloudShell:
+
+   ```bash
+   aws amplifygen3 deployment list --app japones-geemu --env production --region us-east-2
+   aws amplifygen3 deployment get --app japones-geemu --env production --region us-east-2 --watch
+   ```
+
+   Espera a que el despliegue esté en `Succeeded` y que el commit coincida con `git rev-parse --short main`.
+
+4. **Identifica la URL de producción**: `https://japones-geemu.amplify.app` (también se muestra con `aws amplifygen3 env get --app japones-geemu --env production --region us-east-2`).
+
+5. **Verifica que la aplicación sigue funcionando**:
+
+   - Backend: `curl -fsS https://japones-geemu.backend.amplify.app/health` debe devolver `{"status":"ok"}`.
+   - App: abre la URL de producción (modo incógnito si ves caché antigua), entra con una cuenta de producción, juega una partida, pulsa «Terminar juego» y confirma que se guardan los resultados y el progreso en `/resumen`.
+
+### Bases de datos y configuración por entorno
+
+- Cada entorno de Amplify tiene su **propio backend y base de datos**, aislados entre sí. El primer despliegue de `develop` crea la rama de backend de `develop` con la base de datos **vacía** y las migraciones aplicadas desde cero; **no** copia usuarios, progreso ni partidas de producción.
+- Al fusionar `develop` en `main` y hacer push, producción se reconstruye contra el backend de `production` existente y **conserva todos sus datos**; no se transfiere ningún dato de desarrollo. En estos cambios no hay migraciones nuevas, así que el esquema de producción no cambia.
+- Los usuarios son independientes por entorno: una cuenta creada en preview no sirve para entrar en producción y viceversa.
+- La configuración de `amplify.jsonc` se aplica por entorno en cada despliegue. Los secretos (por ejemplo `GOOGLE_CLIENT_SECRET`) y la URL de callback de Google se configuran **por separado** en `preview` y en `production`; una variable ausente en un entorno hace fallar ese despliegue con `CONFIG_RETRIEVAL_FAILED`.
+- Nunca traslades valores de `.env`/secretos de un entorno a otro a mano; usa `aws amplifygen3 var set … --env <entorno>` en cada uno.
 
 ## Plan gratuito, cuotas y pausas
 
@@ -303,9 +367,9 @@ Resumen de la documentación de Amplify Gen 3 (consulta la página de precios y 
 - **Backend**: cada backend en Basic tiene hasta **100 BCU-horas al mes** entre todas sus ramas para PostgreSQL, Data API y autenticación. El backend pasa a inactivo a los 5 minutos sin tráfico y despierta en segundos sin coste mientras está inactivo (dormir no es pausa).
 - **Almacenamiento**: hasta **2 GB-mes por cuenta** y **1 GB-mes por rama** en Basic.
 - **Pausas automáticas**: Basic pausa el backend entero (todas las ramas, conservando los datos) si ninguna rama se ha usado durante **7 días**, si se agotan las BCU-horas del mes o si una base de datos de rama alcanza su límite de almacenamiento. Un backend pausado no sirve peticiones y un despliegue hacia él se detiene.
-- **Reanudar**: `aws amplifygen3 backend resume --app japones-juego` devuelve el control de inmediato y continúa en segundo plano (tarda unos minutos; `aws amplifygen3 app get --app japones-juego` muestra `READY` cuando termina). Si la causa es el límite de almacenamiento de una rama, primero hay que borrar la rama o ampliar el plan; si se agotaron las BCU-horas, esperar al reinicio del ciclo (día 1 UTC) o ampliar el plan. La reanudación no es automática al recibir tráfico. El almacenamiento se sigue midiendo mientras el backend está pausado.
+- **Reanudar**: `aws amplifygen3 backend resume --app japones-geemu --region us-east-2` devuelve el control de inmediato y continúa en segundo plano (tarda unos minutos; `aws amplifygen3 app get --app japones-geemu --region us-east-2` muestra `READY` cuando termina). Si la causa es el límite de almacenamiento de una rama, primero hay que borrar la rama o ampliar el plan; si se agotaron las BCU-horas, esperar al reinicio del ciclo (día 1 UTC) o ampliar el plan. La reanudación no es automática al recibir tráfico. El almacenamiento se sigue midiendo mientras el backend está pausado.
 - El plan Basic no tiene sobreconsumo (overage) de backend: al superar las BCU-horas o el límite de una rama, el backend se pausa. Otros recursos conectados (por ejemplo Route 53, SMTP propio o registros de CloudWatch) pueden facturarse aparte.
-- No se ha creado ningún recurso AWS; no hay nada que pausar ni coste generado por este trabajo.
+- La app `japones-geemu` y su backend ya están creados en AWS; consumen cuota del plan Basic (BCU-horas y almacenamiento). Si se pausa el backend, no hay coste de backend mientras está pausado, pero el almacenamiento se sigue midiendo.
 
 ## Estructura del proyecto
 
@@ -343,5 +407,5 @@ Variables relevantes: `AMPLIFY_BACKEND_URL` y `AMPLIFY_BACKEND_PUBLISHABLE_KEY` 
 - **FSRS**: parámetros por defecto de `ts-fsrs` 6 sin fuzz, sin retención objetivo configurable por usuario, sin reprogramación manual. La programación se calcula en el navegador con `ts-fsrs` y se persiste mediante Data API; el servidor limita la actualización a una por elemento y sesión, pero no recalcula el intervalo (ver seguridad más abajo). Si necesitas una programación autoritativa en servidor o antipodificación de fraude, muévela a una función de confianza.
 - **Seguridad**: las políticas RLS impiden leer o escribir datos de otros usuarios y el cliente nunca aporta `user_id`, pero un usuario autenticado puede, con llamadas directas a la Data API, escribir sus propias filas de `user_progress`/`game_sessions`/`review_logs` dentro de su cuenta (no hay endpoints de servidor propios que validen cada número). No hay panel de administración, eliminación de cuenta desde la UI, límites de tasa propios ni auditoría adicional a los registros de `review_logs`.
 - **Correo**: la recuperación de contraseña depende del envío de correo de la autenticación gestionada. En local llega a Mailpit; en AWS debes comprobar la entrega en tu entorno (y configurar tu propio SMTP si lo necesitas). Con la configuración actual no se exige verificar el correo para registrarse; si activas `requireEmailVerification`, el flujo de registro muestra un aviso para revisar la bandeja.
-- **Operación local**: requiere Docker/Finch y la primera descarga de imágenes pesa más de 1 GB; en Windows es necesario WSL para `aws amplifygen3 local run`. El despliegue real en AWS y Google OAuth no se han probado en este entorno por no haber credenciales ni autorización; sigue la lista de comprobación posterior al despliegue (registro, verificación de correo si aplica, Google, partida, resumen, progreso, aislamiento entre dos usuarios).
+- **Operación local**: requiere Docker/Finch y la primera descarga de imágenes pesa más de 1 GB; en Windows es necesario WSL para `aws amplifygen3 local run`. El despliegue en AWS está hecho en la app `japones-geemu` (`us-east-2`); Google OAuth aún no está configurado, así que sigue la lista de comprobación de Google cuando lo actives (registro, verificación de correo si aplica, Google, partida, resumen, progreso, aislamiento entre dos usuarios).
 - **GitHub/AWS**: los despliegues automáticos, pausas y cuotas son comportamiento del servicio Amplify; revisa su documentación y precios vigentes antes de usar una cuenta real.
