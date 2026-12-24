@@ -1,0 +1,36 @@
+{
+  "name": "japones-juego",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "data:build": "node scripts/build-catalog.mjs",
+    "data:verify": "node scripts/verify-catalog.mjs",
+    "ffvi:import": "node scripts/import-ffvi.mjs"
+  },
+  "dependencies": {
+    "@aws-amplifygen3/auth-js": "1.0.0",
+    "@aws-amplifygen3/backend-client-js": "1.0.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ts-fsrs": "6.0.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

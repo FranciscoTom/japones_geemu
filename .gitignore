@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+.amplify/
+.aws-sam/
+.secrets/
+amplify.local.json
+.env
+.env.local
+.env.*.local
+data/raw/
+coverage/
+*.tsbuildinfo
+AGENTS.md
+next-env.d.ts
+
+/amplify.local.json

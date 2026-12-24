@@ -1,0 +1,147 @@
+{
+  "version": "catalog-2026-12-24.1",
+  "builtBy": "scripts/build-catalog.mjs",
+  "deterministic": true,
+  "counts": {
+    "kanji": 2136,
+    "vocabulary": 5058,
+    "kanji_vocabulary": 5819,
+    "kanji_tags_tourism": 81,
+    "kanji_tags_final_fantasy_vi": 0,
+    "kana": 208,
+    "kana_hiragana": 104,
+    "kana_katakana": 104
+  },
+  "coverage": {
+    "examples_per_kanji": {
+      "0": 62,
+      "1": 119,
+      "2": 165,
+      "3": 1790
+    },
+    "kanji_with_at_least_one_example": 2074,
+    "kanji_without_examples": 62,
+    "missing_example_kanji": [
+      "且",
+      "丙",
+      "伺",
+      "但",
+      "凄",
+      "剥",
+      "匂",
+      "叫",
+      "咲",
+      "塡",
+      "墾",
+      "届",
+      "岬",
+      "峠",
+      "峰",
+      "嵐",
+      "帥",
+      "庸",
+      "弐",
+      "恣",
+      "憧",
+      "憬",
+      "戻",
+      "挟",
+      "捉",
+      "捗",
+      "据",
+      "朕",
+      "柵",
+      "柿",
+      "毀",
+      "湧",
+      "溝",
+      "澄",
+      "爽",
+      "狙",
+      "瓦",
+      "畝",
+      "畿",
+      "眺",
+      "祥",
+      "租",
+      "稼",
+      "窃",
+      "箸",
+      "緻",
+      "繭",
+      "罷",
+      "肘",
+      "芯",
+      "葛",
+      "薪",
+      "裾",
+      "訃",
+      "謄",
+      "賭",
+      "迭",
+      "遮",
+      "郡",
+      "陪",
+      "頰",
+      "麓"
+    ],
+    "kanji_with_tourism_tag": 81,
+    "kanji_with_jlpt": 1964,
+    "kanji_with_kanjidic_frequency": 2039,
+    "vocabulary_from_jmdict_entries_with_spanish_glosses": 34323,
+    "vocabulary_candidates_deduped": 18290
+  },
+  "sources": [
+    {
+      "id": "kanjidic2",
+      "name": "KANJIDIC2 (EDRDG)",
+      "url": "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project",
+      "license": "CC BY-SA 4.0",
+      "usage": "On/kun readings, grade, stroke count, classical radical number, KANJIDIC2 frequency rank."
+    },
+    {
+      "id": "kanji-jouyou",
+      "name": "Kanji Data — kanji-jouyou.json (David Gouveia / davidluzgouveia)",
+      "url": "https://github.com/davidluzgouveia/kanji-data",
+      "license": "MIT",
+      "usage": "Canonical list of the 2,136 Jōyō kanji and school grade; used as the catalog membership list and for canonical forms 剥 and 叱."
+    },
+    {
+      "id": "kanji-es",
+      "name": "Kanji ES (kanji-es.json v1.2.2)",
+      "url": null,
+      "license": "CC BY-SA 4.0 · Kanji ES",
+      "usage": "Spanish meanings and orientative JLPT level. The file is a project-supplied source; no verified public URL was available. Its own credits list KANJIDIC2, KanjiVG, JMdict, JmdictFurigana, scriptin/kanji-frequency and Jonathan Waller JLPT lists. Meanings are AI-generated from open sources with sampled human review, not a human-verified dictionary."
+    },
+    {
+      "id": "radicales",
+      "name": "radicales.yaml (project-supplied)",
+      "url": null,
+      "license": "Not stated in the supplied file; verify before redistribution.",
+      "usage": "Spanish names and forms for the 214 classical radicals."
+    },
+    {
+      "id": "kanji-frequency",
+      "name": "scriptin/kanji-frequency",
+      "url": "https://github.com/scriptin/kanji-frequency",
+      "license": "CC BY 4.0",
+      "usage": "Aozora Bunko, news and Wikipedia frequency ranks (freq-aozora.csv, freq-news.csv, freq-wikipedia.csv)."
+    },
+    {
+      "id": "jmdict",
+      "name": "JMdict (EDRDG)",
+      "url": "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project",
+      "license": "CC BY-SA 4.0",
+      "usage": "All-kanji compound words, their readings and Spanish glosses (xml:lang=\"spa\"); priority tags used as a commonness signal."
+    }
+  ],
+  "editorialTags": {
+    "tourism": "Editorial tag: a kanji receives it when it appears in a curated tourism/travel vocabulary word (CURATED list in scripts/build-catalog.mjs). It is a learning selection, not a claim from an external source. Provenance stored per row: editorial:tourism-vocabulary-v1.",
+    "final-fantasy-vi": "Not present in the generated catalog. A future verified source must be added with npm run ffvi:import (provenance and unique positive order); this catalog makes no claim about which kanji appear in Final Fantasy VI."
+  },
+  "migration": {
+    "file": "migrations/20261224000002_catalog.sql",
+    "sha256": "c4c2cc580994174564e6fb0f94334c9fb1a1cea5de63263c5aea7a014a3fd936",
+    "bytes": 1610133
+  }
+}
