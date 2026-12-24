@@ -20,6 +20,7 @@ import {
   parseFfvi,
 } from '../lib/ffvi-import.ts'
 
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MIGRATIONS_DIR = path.join(ROOT, 'migrations')
 const CATALOG_FILE = path.join(ROOT, 'data/catalog/catalog.json')
